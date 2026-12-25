@@ -9,6 +9,8 @@ envVarGroups:
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
       - key: DATABASE_URL
         sync: false
       - key: JWT_SECRET
@@ -23,7 +25,7 @@ services:
     plan: free
     region: singapore
     # Switch Prisma to PostgreSQL, generate the client, push the schema and seed (idempotent: 1,256 restaurants / 31,400 dishes + admin).
-    buildCommand: npm ci && node scripts/use-db-provider.mjs postgresql && npm run setup
+    buildCommand: npm ci --include=dev && node scripts/use-db-provider.mjs postgresql && npm run setup
     startCommand: npm run start:api
     healthCheckPath: /health
     envVars:
@@ -58,7 +60,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci && node scripts/use-db-provider.mjs postgresql && npm run db:generate
+    buildCommand: npm ci --include=dev && node scripts/use-db-provider.mjs postgresql && npm run db:generate
     startCommand: npm run start:mcp
     healthCheckPath: /health
     envVars:
@@ -84,7 +86,7 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci && node scripts/use-db-provider.mjs postgresql && npm run db:generate
+    buildCommand: npm ci --include=dev && node scripts/use-db-provider.mjs postgresql && npm run db:generate
     startCommand: npm run start:genie
     healthCheckPath: /health
     envVars:
@@ -123,12 +125,14 @@ services:
     runtime: node
     plan: free
     region: singapore
-    buildCommand: npm ci && npm run build -w @twiggy/web
+    buildCommand: npm ci --include=dev && npm run build -w @twiggy/web
     startCommand: npm run start -w @twiggy/web
     healthCheckPath: /
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
       - key: NEXT_PUBLIC_API_URL
         fromService:
           name: twiggy-api
