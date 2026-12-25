@@ -1,0 +1,23 @@
+node_modules/
+dist/
+.next/
+out/
+coverage/
+*.log
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+# SQLite databases
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+packages/database/prisma/*.db
+packages/database/prisma/*.db-*
+# OS
+.DS_Store
+Thumbs.db
+
+# keep the local sqlite path config for the database package
+!packages/database/.env

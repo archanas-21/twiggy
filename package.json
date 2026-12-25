@@ -1,0 +1,47 @@
+{
+  "name": "twiggy",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TWIGGY — Powered by Genie AI. AI food-ordering platform with a real MCP server, conversational agent, safety engine and evaluation framework.",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n api,mcp,genie,web -c blue,green,magenta,cyan \"npm:dev:api\" \"npm:dev:mcp\" \"npm:dev:genie\" \"npm:dev:web\"",
+    "dev:api": "npm run dev -w @twiggy/api",
+    "dev:mcp": "npm run dev -w @twiggy/mcp",
+    "dev:genie": "npm run dev -w @twiggy/genie",
+    "dev:web": "npm run dev -w @twiggy/web",
+    "start:api": "npm run start -w @twiggy/api",
+    "start:mcp": "npm run start -w @twiggy/mcp",
+    "start:genie": "npm run start -w @twiggy/genie",
+    "build": "npm run build -w @twiggy/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db:generate": "npm run generate -w @twiggy/database",
+    "db:push": "npm run push -w @twiggy/database",
+    "db:reset": "npm run reset -w @twiggy/database",
+    "db:use:postgres": "node scripts/use-db-provider.mjs postgresql",
+    "db:use:sqlite": "node scripts/use-db-provider.mjs sqlite",
+    "validate:data": "tsx scripts/validate-data.ts",
+    "seed": "tsx scripts/seed.ts",
+    "setup": "npm run db:generate && npm run db:push && npm run seed",
+    "eval": "tsx scripts/evaluate.ts",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "test:security": "vitest run tests/security",
+    "test:e2e": "vitest run tests/e2e"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "concurrently": "^9.2.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "4.1.12"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

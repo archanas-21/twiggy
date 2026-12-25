@@ -1,0 +1,25 @@
+# Build context exclusions for all TWIGGY Docker builds (context = repository root)
+node_modules
+**/node_modules
+**/.next
+**/dist
+**/out
+**/coverage
+.cache-bak
+.git
+.gitignore
+*.log
+.env
+.env.local
+.env.*.local
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+**/prisma/*.db
+**/prisma/*.db-*
+**/prisma/*.esm-bak
+docs
+reports
+tests
+vitest.config.ts

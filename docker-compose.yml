@@ -1,0 +1,167 @@
+# TWIGGY — full production-like stack (PostgreSQL + API + MCP + Genie + Web).
+# Configs prepared for deployment; validated only by static review — not deployed by the build session.
+#
+# Usage:
+#   cp .env.example .env        # then set JWT_SECRET (>= 32 chars), POSTGRES_PASSWORD, AI_API_KEY (optional)
+#   docker compose up --build
+#
+# Public entrypoints once up:
+#   Web         http://localhost:3000
+#   API         http://localhost:4000/health
+#   MCP server  http://localhost:4001/mcp   (POST, Authorization: Bearer <JWT>)
+#   Genie       http://localhost:4002/health
+
+name: twiggy
+
+x-backend-environment: &backend-env
+  NODE_ENV: production
+  DATABASE_URL: postgresql://${POSTGRES_USER:-twiggy}:${POSTGRES_PASSWORD:-twiggy}@postgres:5432/${POSTGRES_DB:-twiggy}?schema=public
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env (at least 32 random characters)}
+  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+  ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@twiggy.app}
+  ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-twiggy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-twiggy}
+      POSTGRES_DB: ${POSTGRES_DB:-twiggy}
+    volumes:
+      - twiggy_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-twiggy} -d ${POSTGRES_DB:-twiggy}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # Exposed for local inspection only; remove this mapping in real deployments.
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+
+  # One-shot: switch the Prisma schema to PostgreSQL, generate the client, push the schema and seed
+  # the official dataset (120 restaurants, 3000 dishes) + the admin account. Exits 0 when done.
+  migrate:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: ["sh", "-c", "node scripts/use-db-provider.mjs postgresql && npm run setup"]
+    environment:
+      <<: *backend-env
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      PORT: 4000
+      API_BASE_URL: ${API_BASE_URL:-http://localhost:4000}
+      MCP_BASE_URL: ${MCP_BASE_URL:-http://localhost:4001}
+      GENIE_BASE_URL: ${GENIE_BASE_URL:-http://localhost:4002}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      SIM_ENABLED: ${SIM_ENABLED:-true}
+      ORDER_SIM_TICK_MS: ${ORDER_SIM_TICK_MS:-2000}
+      ORDER_SIM_SPEEDUP: ${ORDER_SIM_SPEEDUP:-30}
+      HIGH_VALUE_THRESHOLD: ${HIGH_VALUE_THRESHOLD:-2000}
+      CONFIRMATION_TTL_SECONDS: ${CONFIRMATION_TTL_SECONDS:-300}
+      DELIVERY_FEE: ${DELIVERY_FEE:-25}
+      PACKAGING_FEE: ${PACKAGING_FEE:-10}
+      TAX_RATE: ${TAX_RATE:-0.05}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      AUTH_RATE_LIMIT_PER_MINUTE: ${AUTH_RATE_LIMIT_PER_MINUTE:-20}
+      EVAL_TOKEN_RATE_LIMIT_PER_MINUTE: ${EVAL_TOKEN_RATE_LIMIT_PER_MINUTE:-120}
+      EVAL_TOKEN_ENABLED: ${EVAL_TOKEN_ENABLED:-true}
+      EVAL_TOKEN_KEY: ${EVAL_TOKEN_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "4000:4000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  mcp:
+    build:
+      context: .
+      dockerfile: apps/mcp-server/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      MCP_PORT: 4001
+      API_BASE_URL: http://api:4000
+      MCP_BASE_URL: ${MCP_BASE_URL:-http://localhost:4001}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "4001:4001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  genie:
+    build:
+      context: .
+      dockerfile: apps/genie/Dockerfile
+    restart: unless-stopped
+    environment:
+      <<: *backend-env
+      GENIE_PORT: 4002
+      API_BASE_URL: http://api:4000
+      MCP_BASE_URL: http://mcp:4001
+      GENIE_BASE_URL: ${GENIE_BASE_URL:-http://localhost:4002}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      GENIE_PROVIDER: ${GENIE_PROVIDER:-auto}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_BASE_URL: ${AI_BASE_URL:-https://generativelanguage.googleapis.com/v1beta/openai/}
+      AI_MODEL: ${AI_MODEL:-gemini-2.5-flash}
+    depends_on:
+      api:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+    ports:
+      - "4002:4002"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # These end up in the browser bundle — use your public URLs in real deployments.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+        NEXT_PUBLIC_GENIE_URL: ${NEXT_PUBLIC_GENIE_URL:-http://localhost:4002}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+      genie:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+
+volumes:
+  twiggy_pgdata:

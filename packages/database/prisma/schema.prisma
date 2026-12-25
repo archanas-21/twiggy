@@ -1,0 +1,314 @@
+// TWIGGY database schema — SQLite (local development).
+// The identical schema with `provider = "sqlite"` lives in schema.postgresql.prisma
+// and is used for production (Neon/Supabase). Switch with `npm run db:use:postgres`.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  role         String   @default("CUSTOMER") // CUSTOMER | ADMIN
+  isEval       Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile       UserProfile?
+  addresses     Address[]
+  cart          Cart?
+  orders        Order[]
+  confirmations OrderConfirmation[]
+  conversations Conversation[]
+  preference    UserPreference?
+
+  @@index([role])
+}
+
+model UserProfile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  diet            String   @default("nonveg") // veg | jain | eggetarian | nonveg
+  allergens       String   @default("[]") // JSON array of canonical allergen keys
+  budget          Decimal? // default food budget in INR (soft default)
+  city            String   @default("Bengaluru")
+  phone           String?
+  spicePreference String? // mild | medium | spicy
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  userId       String
+  label        String   @default("Home")
+  line1        String
+  area         String
+  city         String
+  lat          Float
+  lng          Float
+  instructions String?
+  isDefault    Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Restaurant {
+  id          String  @id
+  name        String
+  city        String
+  cuisine     String
+  description String
+  lat         Float
+  lng         Float
+  rating      Float
+  openHours   String  @map("open_hours")
+  isOpen      Boolean @default(true) @map("is_open")
+  priceBand   Int     @default(2) @map("price_band")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  dishes Dish[]
+  orders Order[]
+
+  @@index([city])
+  @@index([cuisine])
+  @@index([isOpen])
+}
+
+model Dish {
+  id                String   @id
+  restaurantId      String
+  name              String
+  vegType           String // veg | egg | nonveg
+  jainFriendly      Boolean  @default(false)
+  spiceLevel        Int      @default(0)
+  allergens         String? // JSON array; NULL means allergen metadata is UNKNOWN (fail closed)
+  crossContamination String  @default("[]") // JSON array of allergens possible via cross-contact
+  price             Decimal
+  prepMinutes       Int
+  rating            Float
+  available         Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  cartItems  CartItem[]
+
+  @@index([restaurantId])
+  @@index([name])
+  @@index([vegType])
+}
+
+model Cart {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  restaurantId String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user  User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items CartItem[]
+}
+
+model CartItem {
+  id        String   @id @default(cuid())
+  cartId    String
+  dishId    String
+  quantity  Int
+  unitPrice Decimal
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  cart Cart @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  dish Dish @relation(fields: [dishId], references: [id], onDelete: Cascade)
+
+  @@unique([cartId, dishId])
+  @@index([dishId])
+}
+
+model Order {
+  id                  String    @id @default(cuid())
+  orderNumber         String    @unique
+  userId              String
+  restaurantId        String
+  restaurantName      String
+  restaurantCity      String
+  status              String    @default("PLACED") // PLACED | ACCEPTED | PREPARING | OUT_FOR_DELIVERY | DELIVERED | CANCELLED
+  subtotal            Decimal
+  deliveryFee         Decimal
+  packagingFee        Decimal
+  tax                 Decimal
+  total               Decimal
+  etaMinutes          Int
+  distanceKm          Float
+  addressLabel        String
+  addressLine         String
+  addressCity         String
+  addressLat          Float
+  addressLng          Float
+  placedAt            DateTime  @default(now())
+  estimatedDeliveryAt DateTime
+  acceptedAt          DateTime?
+  preparingAt         DateTime?
+  outForDeliveryAt    DateTime?
+  deliveredAt         DateTime?
+  cancelledAt         DateTime?
+  cancelReason        String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  user         User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant            @relation(fields: [restaurantId], references: [id])
+  items        OrderItem[]
+  history      OrderStatusHistory[]
+  confirmation OrderConfirmation?
+
+  @@index([userId, placedAt])
+  @@index([status])
+  @@index([restaurantId])
+}
+
+model OrderItem {
+  id           String  @id @default(cuid())
+  orderId      String
+  dishId       String
+  name         String
+  vegType      String
+  jainFriendly Boolean @default(false)
+  allergens    String? // snapshot of JSON array at order time
+  spiceLevel   Int     @default(0)
+  unitPrice    Decimal
+  quantity     Int
+  lineTotal    Decimal
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+}
+
+model OrderConfirmation {
+  id                    String    @id @default(cuid())
+  tokenHash             String    @unique
+  userId                String
+  restaurantId          String
+  cartFingerprint       String
+  addressId             String
+  addressHash           String
+  subtotal              Decimal
+  total                 Decimal
+  itemsCount            Int
+  highValueAcknowledged Boolean   @default(false)
+  status                String    @default("ACTIVE") // ACTIVE | USED | INVALIDATED
+  expiresAt             DateTime
+  usedAt                DateTime?
+  orderId               String?   @unique
+  createdAt             DateTime  @default(now())
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  order Order? @relation(fields: [orderId], references: [id])
+
+  @@index([userId, status])
+}
+
+model Conversation {
+  id            String   @id @default(cuid())
+  userId        String
+  title         String   @default("New conversation")
+  state         String   @default("IDLE")
+  context       String   @default("{}") // JSON dialogue context (planner state)
+  activeOrderId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages Message[]
+
+  @@index([userId, updatedAt])
+}
+
+model Message {
+  id             String   @id @default(cuid())
+  conversationId String
+  role           String // user | assistant | tool | system
+  content        String
+  toolTrace      String? // JSON array of tool trace entries
+  meta           String? // JSON object: cart / preview / order snapshots
+  createdAt      DateTime @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+}
+
+model UserPreference {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  data      String   @default("{}") // JSON memory derived from order history
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model OrderStatusHistory {
+  id        String   @id @default(cuid())
+  orderId   String
+  status    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId, createdAt])
+}
+
+model EvaluationRun {
+  id             String    @id @default(cuid())
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+  provider       String
+  model          String?
+  scenarioCount  Int       @default(0)
+  officialCount  Int       @default(0)
+  syntheticCount Int       @default(0)
+  successCount   Int       @default(0)
+  metrics        String    @default("{}") // JSON metrics summary
+  reportPath     String?
+  createdAt      DateTime  @default(now())
+
+  results EvaluationResult[]
+}
+
+model EvaluationResult {
+  id            String   @id @default(cuid())
+  runId         String
+  scenarioId    String
+  source        String // official | synthetic
+  text          String
+  expected      String   @default("{}")
+  actual        String   @default("{}")
+  success       Boolean  @default(false)
+  violations    String   @default("[]")
+  toolCalls     Int      @default(0)
+  latencyMs     Int      @default(0)
+  failureReason String?
+  createdAt     DateTime @default(now())
+
+  run EvaluationRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@index([runId])
+}

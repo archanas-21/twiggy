@@ -1,0 +1,141 @@
+# Render Blueprint — TWIGGY (api + mcp + genie + web) on Render's free plan + an external managed PostgreSQL (e.g. Neon).
+# Prepared for the India AI Open submission; the build environment could not execute Render deploys, so treat this as
+# reviewed-but-unverified until the first blueprint deploy succeeds. Steps and caveats: docs/DEPLOYMENT.md §4.4.
+#
+# Before clicking "Apply": create a free PostgreSQL database (Neon / Supabase) and have its connection string ready.
+# Render prompts for the sync:false values below (DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD, AI_API_KEY).
+envVarGroups:
+  - name: twiggy-shared
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES_IN
+        value: 7d
+
+services:
+  - type: web
+    name: twiggy-api
+    runtime: node
+    plan: free
+    region: singapore
+    # Switch Prisma to PostgreSQL, generate the client, push the schema and seed (idempotent: 1,256 restaurants / 31,400 dishes + admin).
+    buildCommand: npm ci && node scripts/use-db-provider.mjs postgresql && npm run setup
+    startCommand: npm run start:api
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: twiggy-shared
+      - key: ADMIN_EMAIL
+        value: admin@twiggy.app
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: API_BASE_URL
+        fromService:
+          name: twiggy-api
+          type: web
+          property: host
+      - key: MCP_BASE_URL
+        fromService:
+          name: twiggy-mcp
+          type: web
+          property: host
+      - key: GENIE_BASE_URL
+        fromService:
+          name: twiggy-genie
+          type: web
+          property: host
+      - key: FRONTEND_URL
+        fromService:
+          name: twiggy-web
+          type: web
+          property: host
+
+  - type: web
+    name: twiggy-mcp
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && node scripts/use-db-provider.mjs postgresql && npm run db:generate
+    startCommand: npm run start:mcp
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: twiggy-shared
+      - key: API_BASE_URL
+        fromService:
+          name: twiggy-api
+          type: web
+          property: host
+      - key: MCP_BASE_URL
+        fromService:
+          name: twiggy-mcp
+          type: web
+          property: host
+      - key: FRONTEND_URL
+        fromService:
+          name: twiggy-web
+          type: web
+          property: host
+
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && node scripts/use-db-provider.mjs postgresql && npm run db:generate
+    startCommand: npm run start:genie
+    healthCheckPath: /health
+    envVars:
+      - fromGroup: twiggy-shared
+      - key: GENIE_PROVIDER
+        value: auto
+      - key: AI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: AI_MODEL
+        value: openai/gpt-oss-120b
+      - key: AI_API_KEY
+        sync: false
+      - key: API_BASE_URL
+        fromService:
+          name: twiggy-api
+          type: web
+          property: host
+      - key: MCP_BASE_URL
+        fromService:
+          name: twiggy-mcp
+          type: web
+          property: host
+      - key: GENIE_BASE_URL
+        fromService:
+          name: twiggy-genie
+          type: web
+          property: host
+      - key: FRONTEND_URL
+        fromService:
+          name: twiggy-web
+          type: web
+          property: host
+
+  - type: web
+    name: twiggy-web
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build -w @twiggy/web
+    startCommand: npm run start -w @twiggy/web
+    healthCheckPath: /
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NEXT_PUBLIC_API_URL
+        fromService:
+          name: twiggy-api
+          type: web
+          property: host
+      - key: NEXT_PUBLIC_GENIE_URL
+        fromService:
+          name: twiggy-genie
+          type: web
+          property: host
