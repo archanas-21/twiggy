@@ -21,3 +21,6 @@ Thumbs.db
 
 # keep the local sqlite path config for the database package
 !packages/database/.env
+
+# generated alternate-provider copy
+packages/database/prisma/schema.sqlite.prisma

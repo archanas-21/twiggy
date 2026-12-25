@@ -1,13 +1,13 @@
-// TWIGGY database schema — SQLite (local development).
-// The identical schema with `provider = "postgresql"` lives in schema.postgresql.prisma
-// and is used for production (Neon/Supabase). Switch with `npm run db:use:postgres`.
+// TWIGGY database schema. The alternate-provider copy is generated next to this file
+// (schema.postgresql.prisma / schema.sqlite.prisma). Switch with `npm run db:use:postgres`
+// or `npm run db:use:sqlite`.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 

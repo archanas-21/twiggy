@@ -15,18 +15,20 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const prismaDir = path.join(root, 'packages/database/prisma');
 const schemaPath = path.join(prismaDir, 'schema.prisma');
 const current = readFileSync(schemaPath, 'utf8');
-const match = current.match(/provider\s*=\s*"(sqlite|postgresql)"/);
+// Anchor to the start of a line so header comments mentioning a provider are never matched.
+const providerRe = /^(\s*provider\s*=\s*")(sqlite|postgresql)(")/m;
+const match = current.match(providerRe);
 if (!match) {
   console.error('Could not find datasource provider in schema.prisma');
   process.exit(1);
 }
-const currentProvider = match[1];
-const updated = current.replace(/provider\s*=\s*"(sqlite|postgresql)"/, `provider = "${target}"`);
+const currentProvider = match[2];
+const updated = current.replace(providerRe, `$1${target}$3`);
 
 writeFileSync(schemaPath, updated);
 // Keep the alternate reference schema in sync (generated from the same models).
 const other = target === 'postgresql' ? 'sqlite' : 'postgresql';
-const otherSchema = updated.replace(/provider\s*=\s*"(sqlite|postgresql)"/, `provider = "${other}"`);
+const otherSchema = updated.replace(providerRe, `$1${other}$3`);
 writeFileSync(path.join(prismaDir, `schema.${other}.prisma`), otherSchema);
 
 if (currentProvider === target) {
