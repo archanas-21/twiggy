@@ -150,6 +150,7 @@ Notes and caveats:
 - **`/api/eval/token` stays enabled** (default) because the web **Demo profile** button depends on it; it is rate-limited (120/min per IP) and creates isolated users only. Set `EVAL_TOKEN_ENABLED=false` later if you no longer want it.
 - **Cold start of the web app:** `next start` (standalone output) prints a harmless warning on Render; the server still boots.
 - **PostgreSQL path:** the Prisma PostgreSQL schema (`npm run db:use:postgres`) and the seed were exercised only against SQLite in the build environment; the first Render deploy is the first real PostgreSQL run. If `db push` complains about `sslmode`, append `?sslmode=require` to `DATABASE_URL`.
+- **URL wiring (fromService gotcha):** Render's `fromService: host` resolves to the short hostname without the `.onrender.com` suffix (e.g. `twiggy-api-x0dc`), which breaks CORS and browser API calls. `render.yaml` therefore hard-codes the full `https://*.onrender.com` URLs; update them if a service is recreated with a new suffix.
 - **Untested config:** `render.yaml` follows Render's Blueprint format but was never applied from here. If Render rejects a field or a host differs from expectations, fix the blueprint/dashboard and note it in the README.
 - **Alternative:** Vercel for the web app (§4.2) + Render/Railway/Fly for the three backend services; then `FRONTEND_URL` must be the Vercel origin.
 

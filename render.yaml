@@ -1,9 +1,12 @@
 # Render Blueprint — TWIGGY (api + mcp + genie + web) on Render's free plan + an external managed PostgreSQL (e.g. Neon).
-# Prepared for the India AI Open submission; the build environment could not execute Render deploys, so treat this as
-# reviewed-but-unverified until the first blueprint deploy succeeds. Steps and caveats: docs/DEPLOYMENT.md §4.4.
+# Steps and caveats: docs/DEPLOYMENT.md §4.4.
 #
 # Before clicking "Apply": create a free PostgreSQL database (Neon / Supabase) and have its connection string ready.
 # Render prompts for the sync:false values below (DATABASE_URL, JWT_SECRET, ADMIN_PASSWORD, AI_API_KEY).
+#
+# Public URLs are written out in full on purpose: Render's `fromService: host` resolves to the short hostname
+# without the `.onrender.com` suffix (e.g. "twiggy-api-x0dc"), which breaks CORS and browser API calls.
+# If a service is ever recreated with a new suffix, update the matching https://*.onrender.com values below.
 envVarGroups:
   - name: twiggy-shared
     envVars:
@@ -35,25 +38,13 @@ services:
       - key: ADMIN_PASSWORD
         sync: false
       - key: API_BASE_URL
-        fromService:
-          name: twiggy-api
-          type: web
-          property: host
+        value: https://twiggy-api-x0dc.onrender.com
       - key: MCP_BASE_URL
-        fromService:
-          name: twiggy-mcp
-          type: web
-          property: host
+        value: https://twiggy-mcp-xozq.onrender.com
       - key: GENIE_BASE_URL
-        fromService:
-          name: twiggy-genie
-          type: web
-          property: host
+        value: https://twiggy-genie-q7xe.onrender.com
       - key: FRONTEND_URL
-        fromService:
-          name: twiggy-web
-          type: web
-          property: host
+        value: https://twiggy-web-9wkc.onrender.com
 
   - type: web
     name: twiggy-mcp
@@ -66,20 +57,11 @@ services:
     envVars:
       - fromGroup: twiggy-shared
       - key: API_BASE_URL
-        fromService:
-          name: twiggy-api
-          type: web
-          property: host
+        value: https://twiggy-api-x0dc.onrender.com
       - key: MCP_BASE_URL
-        fromService:
-          name: twiggy-mcp
-          type: web
-          property: host
+        value: https://twiggy-mcp-xozq.onrender.com
       - key: FRONTEND_URL
-        fromService:
-          name: twiggy-web
-          type: web
-          property: host
+        value: https://twiggy-web-9wkc.onrender.com
 
   - type: web
     name: twiggy-genie
@@ -100,25 +82,13 @@ services:
       - key: AI_API_KEY
         sync: false
       - key: API_BASE_URL
-        fromService:
-          name: twiggy-api
-          type: web
-          property: host
+        value: https://twiggy-api-x0dc.onrender.com
       - key: MCP_BASE_URL
-        fromService:
-          name: twiggy-mcp
-          type: web
-          property: host
+        value: https://twiggy-mcp-xozq.onrender.com
       - key: GENIE_BASE_URL
-        fromService:
-          name: twiggy-genie
-          type: web
-          property: host
+        value: https://twiggy-genie-q7xe.onrender.com
       - key: FRONTEND_URL
-        fromService:
-          name: twiggy-web
-          type: web
-          property: host
+        value: https://twiggy-web-9wkc.onrender.com
 
   - type: web
     name: twiggy-web
@@ -134,12 +104,6 @@ services:
       - key: NODE_VERSION
         value: "22"
       - key: NEXT_PUBLIC_API_URL
-        fromService:
-          name: twiggy-api
-          type: web
-          property: host
+        value: https://twiggy-api-x0dc.onrender.com
       - key: NEXT_PUBLIC_GENIE_URL
-        fromService:
-          name: twiggy-genie
-          type: web
-          property: host
+        value: https://twiggy-genie-q7xe.onrender.com
