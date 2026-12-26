@@ -1,6 +1,6 @@
 # TWIGGY Deployment
 
-> **Honest status.** Every config in this document was written and reviewed **statically**. No `docker build`, `docker compose up`, or cloud deployment was executed while building this project — Docker is not installed in the build environment and deployment was explicitly out of scope. Treat the configs as a prepared, reviewed starting point; verify them in your own environment before claiming anything is live.
+> **Honest status (updated 2026-12-26).** The **Render Blueprint is live**: https://twiggy-web-9wkc.onrender.com (API `twiggy-api-x0dc.onrender.com`, MCP `twiggy-mcp-xozq.onrender.com`, Genie `twiggy-genie-q7xe.onrender.com`) on Render's free plan with a Neon PostgreSQL database. The Docker files and `docker-compose.yml` remain **unexecuted** — no `docker build` or `docker compose up` has ever been run. §6 lists exactly what was verified; §4.4 records what the real deploy needed.
 
 ---
 
@@ -184,4 +184,11 @@ The `SECURITY.md` §8 "Known limitations" list maps directly to these items:
 - Live local run of the built web app + API + MCP + Genie on `:3000/:4000/:4001/:4002` (see README §8).
 - Real-LLM run on 2026-12-23: Genie live-verified against Groq `openai/gpt-oss-120b` (full search → add → preview → confirm → place order through `/api/chat`), and repeated after key rotation (order `TWG-7MFFL4`, no guard-blocked tool calls).
 - Hardening verified live on 2026-12-23: CORS echoed only for `http://localhost:3000` (none for `https://evil.example`) on API/Genie/MCP; `/api/auth/login` returned 401 ×20 then 429 `RATE_LIMITED` with `Retry-After`; REST order flow + `POST /api/orders/:id/stream-ticket` + `?ticket=` SSE stream → 200, ticket-as-bearer → 401.
-- **Not executed:** any Docker build/run, any cloud deployment.
+- **Not executed:** any Docker build/run.
+- **Cloud deployment (2026-12-26) — Render Blueprint + Neon PostgreSQL, live:**
+  - URLs: web https://twiggy-web-9wkc.onrender.com · api https://twiggy-api-x0dc.onrender.com · mcp https://twiggy-mcp-xozq.onrender.com · genie https://twiggy-genie-q7xe.onrender.com
+  - Blueprint fixes found during the real deploy: (1) `npm ci --include=dev` — `NODE_ENV=production` in the env group makes `npm ci` skip devDependencies (`prisma`, `tsx`, `typescript`, `tailwindcss`); (2) the Prisma provider switch regex matched a header comment instead of the datasource line — fixed and `schema.postgresql.prisma` now actually contains `provider = "postgresql"`; (3) `fromService: host` resolves to the short hostname without `.onrender.com` (e.g. `twiggy-api-x0dc`), so `render.yaml` hard-codes the full public URLs (update them if a service is recreated). `NODE_VERSION=22` is pinned.
+  - Changes to `render.yaml` only take effect after **Blueprint → Manual sync** on the Render dashboard (a Manual Deploy re-deploys the old config).
+  - Verified over HTTP on the live stack: `/health` on api/mcp/genie (api `"db":"up"`; genie `provider.active: "llm"`, `openai/gpt-oss-120b`), `/api/meta` → 148 cities + full URLs, CORS echoes the web origin, `POST /api/eval/token` 201, `/api/chat` SSE with the LLM ran `search_restaurants → get_menu → add_to_cart → preview_order` through the deployed MCP against Neon → `AWAITING_CONFIRMATION` (Masala Dosa at Sweet Corner 85, ₹320.60).
+  - Not completed in the scripted cloud run: `place_order` (the 5-minute preview TTL expired during slow Groq turns; repeated test turns duplicated the cart item) — place → track → deliver is covered by the test suite and local runs.
+  - Free-plan behaviour observed live: ~40–50 s cold start after ~15 min idle; one 502 when Genie called a sleeping MCP instance; Groq free-tier turns took 10–120 s and occasionally fell back to the local planner ("AI model was unreachable") under back-to-back testing.

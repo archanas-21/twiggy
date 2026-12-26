@@ -2,7 +2,8 @@
 
 An AI food-ordering platform: a real **remote MCP server** with 8 ordering tools, a conversational **Genie** agent that orders only through those tools, a **backend-enforced safety engine** (diet, allergens, budget, closed restaurants, high-value double confirmation), an **evaluation harness**, and a full **Next.js web app**.
 
-- **Web:** `http://localhost:3000`
+- **Live (Render + Neon PostgreSQL, 2026-12-26):** **https://twiggy-web-9wkc.onrender.com** — API `https://twiggy-api-x0dc.onrender.com`, MCP `https://twiggy-mcp-xozq.onrender.com/mcp`, Genie `https://twiggy-genie-q7xe.onrender.com` (free plan: instances sleep after ~15 min idle; first request takes 30–50 s)
+- **Web (local):** `http://localhost:3000`
 - **API (Fastify):** `http://localhost:4000`
 - **MCP server (Streamable HTTP):** `http://localhost:4001/mcp`
 - **Genie agent:** `http://localhost:4002`
@@ -38,7 +39,7 @@ An AI food-ordering platform: a real **remote MCP server** with 8 ordering tools
 | **Web app — 10 routes, refreshed UI** | Built; 2 screens not browser-clicked | `next build` clean; all 10 routes return 200. `/checkout` and `/admin` UI click-through not done (APIs are test-covered). |
 | **Tests / typecheck / build** | Passing | 177 tests (18 files) passed, typecheck clean, web build ok (2026-12-23). |
 | **Docker Compose** | Prepared, never run | Docker not installed in the build environment. |
-| **Cloud deployment / public live link** | **Not done** | No deployment executed yet; `render.yaml` + [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) are prepared. |
+| **Cloud deployment / public live link** | **Done — Render + Neon (2026-12-26)** | Live at https://twiggy-web-9wkc.onrender.com (api/mcp/genie also on `*.onrender.com`). Verified over HTTP: health, seeded catalog (148 cities), CORS, eval token, LLM chat tool calls → cart/preview from Neon (§7–§8). |
 | **Payments, refresh/revoke tokens** | Out of scope | Not implemented (documented in [SECURITY.md](SECURITY.md) §8). |
 
 ---
@@ -181,14 +182,22 @@ Never commit `.env` (it is gitignored). `.env.example` contains only placeholder
 
 ---
 
-## 7. Deployment (configs prepared, **not deployed**)
+## 7. Deployment (live on Render; Docker configs prepared, not run)
 
-- `render.yaml` — Render Blueprint for the whole stack (`twiggy-api`, `twiggy-mcp`, `twiggy-genie`, `twiggy-web`, free plan, one region) wired to an external managed PostgreSQL (e.g. Neon) via `DATABASE_URL`. Steps and caveats: [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) §4.4.
-- `apps/api/Dockerfile`, `apps/mcp-server/Dockerfile`, `apps/genie/Dockerfile`, `apps/web/Dockerfile` (Next standalone) — build context is the repository root.
-- `docker-compose.yml` — PostgreSQL 16 + one-shot `migrate` (switches Prisma to PostgreSQL, pushes schema, seeds) + api + mcp + genie + web, with healthchecks and `JWT_SECRET`/`ADMIN_PASSWORD` required from env.
+**Live deployment (2026-12-26, Render free plan + Neon PostgreSQL):**
+
+- Web: https://twiggy-web-9wkc.onrender.com
+- API: https://twiggy-api-x0dc.onrender.com/health
+- MCP: https://twiggy-mcp-xozq.onrender.com/health
+- Genie: https://twiggy-genie-q7xe.onrender.com/health
+
+`render.yaml` is the Blueprint that deployed it. `twiggy-api` installs with devDependencies (`npm ci --include=dev`), switches Prisma to PostgreSQL, pushes the schema and seeds 1,256 restaurants / 31,400 dishes on Neon; the other services run `db:generate` only. Public URLs are written out in full because Render's `fromService: host` resolves to the short hostname without `.onrender.com`. Steps, caveats and free-plan behaviour (30–50 s wake after ~15 min idle) are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+- `apps/api/Dockerfile`, `apps/mcp-server/Dockerfile`, `apps/genie/Dockerfile`, `apps/web/Dockerfile` (Next standalone) — build context is the repository root. **Docker images have never been built or run** (Docker is not installed in the build environment).
+- `docker-compose.yml` — PostgreSQL 16 + one-shot `migrate` (switches Prisma to PostgreSQL, pushes schema, seeds) + api + mcp + genie + web, with healthchecks and `JWT_SECRET`/`ADMIN_PASSWORD` required from env (prepared, not run).
 - Platform notes for Render / Railway / Fly / Vercel in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
-**Honest status:** these configs were written and reviewed statically; **no `docker build`/`docker compose up` or cloud deployment was executed** (Docker is not installed in the build environment; cloud deploys need the owner's accounts). Never claim "deployed" from this repo alone.
+**Honest status:** cloud deployment is **done** (Render, verified below). The Docker configs remain reviewed-but-unexecuted.
 
 ---
 
@@ -200,6 +209,7 @@ Verified live in a real browser against the built web app + running API/MCP/Geni
 - `POST /api/eval/token`, admin login, and every `/api/admin/*` endpoint verified directly with tokens (admin 200; eval-user 403; no token 401; restaurant open/close PATCH works).
 - **Not browser-verified:** the `/checkout` page click-through (the same preview/confirm/place API flow is covered by integration + e2e tests and was exercised through Genie) and the rendered admin console UI after admin login (browser automation permission was revoked mid-session; the underlying admin APIs were verified directly).
 - **Real-LLM run (2026-12-23):** verified through the live HTTP/SSE API (not the browser UI) with Groq `openai/gpt-oss-120b` — `/api/chat` returned `provider: llm`, tool trace `search_restaurants`, `add_to_cart`, `preview_order`, then `place_order` after an explicit "yes"; order `TWG-KXRSYC` placed. Repeated after rotating the AI key the same day: order `TWG-7MFFL4` placed (multi-tool turn ~91 s, no guard-blocked tool calls). The eval harness itself was not re-run under the LLM.
+- **Cloud deployment (Render + Neon, 2026-12-26):** verified over HTTP against the live services — `/health` on api/mcp/genie (api `"db":"up"`, genie `provider.active: "llm"`, `openai/gpt-oss-120b`), `/api/meta` returns 148 cities and full `https://*.onrender.com` URLs, CORS echoes `https://twiggy-web-9wkc.onrender.com`, `POST /api/eval/token` → 201, and `/api/chat` (SSE) with the LLM ran `search_restaurants → get_menu → add_to_cart → preview_order` through the deployed MCP server against Neon and returned `AWAITING_CONFIRMATION` (Masala Dosa at Sweet Corner 85, total ₹320.60). A full `place_order` in the scripted cloud run did not complete — the 5-minute preview TTL expired during slow Groq turns, and repeated test turns duplicated the cart item; place → track → deliver is covered by the test suite and local runs. Free-plan behaviour seen live: ~40–50 s cold start after ~15 min idle, one 502 from a sleeping MCP instance, and Groq free-tier turns of 10–120 s with occasional fallback to the local planner ("AI model was unreachable") under back-to-back testing.
 
 ---
 
